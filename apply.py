@@ -29,9 +29,11 @@ def load_classifier(model_hub_id: str):
     Returns (model, tokenizer).
     """
     # TODO: AutoModelForSequenceClassification.from_pretrained(model_hub_id)
+    model = AutoModelForSequenceClassification.from_pretrained(model_hub_id)
     # TODO: AutoTokenizer.from_pretrained(model_hub_id)
+    tokenizer = AutoTokenizer.from_pretrained(model_hub_id)
     # TODO: return both
-    raise NotImplementedError
+    return model, tokenizer
 
 
 def predict(text: str, model, tokenizer):
@@ -43,12 +45,19 @@ def predict(text: str, model, tokenizer):
     Returns (predicted_label_name, predicted_probability).
     """
     # TODO: tokenize text with truncation, max_length=128, return_tensors="pt"
+    inputs = tokenizer(text, return_tensors="pt", padding=True, truncation=True)
     # TODO: forward pass under torch.no_grad()
+    with torch.no_grad():
+        outputs = model(**inputs)
     # TODO: softmax the logits along the last dim
+    probabilities = torch.softmax(outputs.logits, dim=-1)
     # TODO: get argmax index and the probability at that index
+    max_index = torch.argmax(probabilities, dim=-1)
+    max_probability = probabilities[0, max_index].item()
     # TODO: convert the index to a label name using model.config.id2label
+    label_name = model.config.id2label[max_index.item()]
     # TODO: return (label_name, float(probability))
-    raise NotImplementedError
+    return label_name, float(max_probability)
 
 
 def apply_to_corpus(csv_path: str, model_hub_id: str, output_path: str) -> None:
@@ -61,11 +70,19 @@ def apply_to_corpus(csv_path: str, model_hub_id: str, output_path: str) -> None:
     text_excerpt is the first 200 characters of the article text.
     """
     # TODO: load model and tokenizer once (do not re-load per row)
+    model, tokenizer = load_classifier(model_hub_id)
     # TODO: read the CSV with pandas
+    df = pd.read_csv(csv_path)
     # TODO: iterate over rows, calling predict() on the `text` column
+    predictions = []
+    for _, row in df.iterrows():
+        text = row["text"]
+        predicted_label, predicted_probability = predict(text, model, tokenizer)
+        predictions.append((row["article_id"], text[:200], predicted_label, predicted_probability))
     # TODO: build a DataFrame with the four output columns
+    output_df = pd.DataFrame(predictions, columns=["article_id", "text_excerpt", "predicted_label", "predicted_probability"])
     # TODO: write to output_path with index=False
-    raise NotImplementedError
+    output_df.to_csv(output_path, index=False)
 
 
 def main() -> None:
